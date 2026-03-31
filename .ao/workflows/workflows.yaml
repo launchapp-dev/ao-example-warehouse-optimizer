@@ -1,0 +1,78 @@
+default_workflow_ref: full-optimization
+
+workflows:
+  - id: full-optimization
+    name: "Full Warehouse Slotting Optimization"
+    description: |
+      Complete end-to-end warehouse optimization cycle. Ingests order history, analyzes
+      pick patterns, designs optimal slotting, plans physical moves, requires manager
+      approval, simulates and validates efficiency gains, reconciles inventory counts,
+      and generates operational dashboards. Used for monthly or quarterly slotting overhauls.
+    phases:
+      - ingest-data
+      - analyze-patterns
+      - optimize-slotting
+      - slotting-review:
+          on_verdict:
+            rework:
+              target: optimize-slotting
+          max_rework_attempts: 3
+      - plan-moves
+      - move-approval:
+          on_verdict:
+            reject:
+              target: plan-moves
+      - simulate-changes
+      - measure-efficiency
+      - efficiency-decision:
+          on_verdict:
+            marginal:
+              target: reconcile-counts
+            negative:
+              target: optimize-slotting
+      - reconcile-counts
+      - generate-dashboard
+    post_success:
+      merge:
+        strategy: squash
+        target_branch: main
+        create_pr: true
+        auto_merge: true
+        cleanup_worktree: true
+
+  - id: weekly-analysis
+    name: "Weekly Pick Pattern Analysis"
+    description: |
+      Lightweight weekly monitoring run. Ingests fresh order data, analyzes pick pattern
+      drift, and generates a dashboard showing whether a full optimization cycle is warranted.
+      Does not modify slotting or trigger any physical moves.
+    phases:
+      - ingest-data
+      - analyze-patterns
+      - generate-dashboard
+    post_success:
+      merge:
+        strategy: squash
+        target_branch: main
+        create_pr: true
+        auto_merge: true
+        cleanup_worktree: true
+
+  - id: re-simulate
+    name: "Re-Simulation with Existing Slotting Plan"
+    description: |
+      Re-evaluates an existing slotting plan after parameter changes (e.g., updated order
+      history, revised cost inputs). Skips analysis and slotting phases — jumps straight to
+      simulation and efficiency measurement with whatever is in workspace/slotting-plan.yaml
+      and workspace/move-plan.yaml. Useful for sensitivity analysis.
+    phases:
+      - simulate-changes
+      - measure-efficiency
+      - efficiency-decision:
+          on_verdict:
+            marginal:
+              target: reconcile-counts
+            negative:
+              target: reconcile-counts
+      - reconcile-counts
+      - generate-dashboard

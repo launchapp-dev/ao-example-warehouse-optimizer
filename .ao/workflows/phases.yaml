@@ -1,0 +1,257 @@
+phases:
+
+  ingest-data:
+    mode: command
+    directive: |
+      Validate and normalize raw input files from input/ into workspace/normalized/.
+      Checks file formats, deduplicates records, and produces a manifest.
+    command:
+      program: bash
+      args: ["-c", "bash scripts/ingest-data.sh"]
+      cwd_mode: project_root
+      timeout_secs: 120
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  analyze-patterns:
+    mode: agent
+    agent: pattern-analyst
+    directive: |
+      Read the normalized data files from workspace/normalized/ (produced by the ingest-data phase).
+      Refer to workspace/normalized/manifest.yaml to understand what files are available.
+
+      Perform a full pick pattern analysis:
+      1. Calculate velocity scores for every SKU in inventory-snapshot-normalized.csv.
+         Use order-history-normalized.csv as the source of pick events.
+         Assign velocity tiers: A (top 10% by daily_avg), B (next 20%), C (next 40%), D (bottom 30%).
+      2. Build product affinity pairs from co-occurrence in the same order.
+         Only include pairs where co_pick_count >= 3 to filter noise.
+      3. Generate zone heat maps from pick timestamps by hour and day of week.
+      4. Detect velocity trends comparing the last 7 days vs. the 30-day baseline.
+      5. Flag ergonomic risks: SKUs with weight_kg > 20 not in rack levels 2-3.
+
+      Write all output files to workspace/analysis/ as described in your system prompt.
+      If input data is missing or malformed, write workspace/analysis/data-quality.yaml
+      with details and continue with available data.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+      requires_commit: false
+
+  optimize-slotting:
+    mode: agent
+    agent: slotting-optimizer
+    directive: |
+      Read the analysis outputs from workspace/analysis/ and the warehouse configuration
+      from config/zone-layout.yaml and config/slotting-rules.yaml.
+
+      Design an optimal slotting plan following the priority order in your system prompt:
+      velocity → affinity → ergonomics → capacity → compatibility.
+
+      Use sequential-thinking to work through the multi-constraint assignment systematically.
+      Start by listing all A-tier SKUs and their ideal golden zone placements, then B-tier,
+      then C/D-tier. For each SKU, check affinity pairs and try to keep high-affinity partners
+      in the same aisle.
+
+      Before writing the plan, verify:
+      - Total assignments do not exceed zone slot counts (check config/zone-layout.yaml)
+      - No cold items assigned to ambient zones or vice versa
+      - Heavy items (>20kg) placed at rack levels 2-3 only
+      - At least 20% of golden zone slots remain unassigned (buffer)
+
+      Write workspace/slotting-plan.yaml in the format specified in your system prompt.
+      Include optimization_score (0-100) and a brief summary of trade-offs made.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+    retry_policy:
+      max_attempts: 2
+      retry_on: [timeout, error]
+
+  slotting-review:
+    mode: agent
+    agent: reconciler
+    directive: |
+      You are performing a SLOTTING REVIEW. Read workspace/slotting-plan.yaml and validate
+      it against the operational constraints in config/zone-layout.yaml,
+      config/slotting-rules.yaml, and config/efficiency-thresholds.yaml.
+
+      Check all gates defined in your system prompt under SLOTTING REVIEW.
+      If all pass: verdict approve.
+      If any fail: verdict rework. In your reason, list each failed gate with specifics
+      (e.g., "Zone A exceeds 95% capacity: 47/48 slots assigned. Reserve at least 3 slots.").
+
+      Decision contract — your response must contain a JSON block:
+      ```json
+      {
+        "verdict": "approve" | "rework",
+        "reasoning": "...",
+        "failed_gates": [],
+        "gates_checked": 5
+      }
+      ```
+    capabilities:
+      mutates_state: false
+      writes_files: false
+    decision_contract:
+      required_fields: [verdict, reasoning]
+
+  plan-moves:
+    mode: agent
+    agent: move-planner
+    directive: |
+      Read the approved slotting plan from workspace/slotting-plan.yaml and the
+      current inventory locations from workspace/normalized/inventory-snapshot-normalized.csv.
+      Also read config/zone-layout.yaml for staging lane locations and shift schedules.
+
+      Create a sequenced move plan:
+      1. Detect circular dependencies (A→B's slot, B→C's slot, C→A's slot) and resolve
+         them by routing through staging lanes.
+      2. Group moves into blocks by zone. Sort blocks by zone proximity to minimize
+         forklift repositioning.
+      3. Assign each block to a scheduling window from config/zone-layout.yaml.
+         Prefer Sunday early morning for large blocks, weekday off-peak for small ones.
+      4. Estimate forklift hours (each pallet move = 5 min including travel) and
+         picker hours (each shelf item = 2 min).
+      5. Flag moves involving A-tier or B-tier SKUs as high-priority — these need
+         the shortest gap between "remove from old slot" and "stock new slot".
+
+      Write workspace/move-plan.yaml in the format specified in your system prompt.
+      The plan must be specific enough that a warehouse team lead can execute it without
+      needing to consult the slotting plan.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  move-approval:
+    mode: manual
+    directive: |
+      WAREHOUSE MANAGER REVIEW REQUIRED
+
+      The system has generated a physical move plan for your warehouse slotting optimization.
+      Please review workspace/move-plan.yaml before approving execution.
+
+      Check the following:
+      1. Move windows don't conflict with scheduled inbound shipments or outbound waves
+      2. Forklift and picker labor is available for the estimated hours
+      3. Staging lanes referenced are actually available (not occupied by other stock)
+      4. No moves scheduled during your planned maintenance windows
+      5. High-priority SKU moves (A/B-tier) have backup stock if needed during transition
+
+      To APPROVE: ao workflow resume --verdict approve --notes "Approved. Scheduling week of..."
+      To REJECT:  ao workflow resume --verdict reject --notes "Conflict with Q4 peak wave. Reschedule for January."
+
+      If rejected, the system will send the plan back to move-planner with your notes.
+    decision_contract:
+      required_fields: [verdict]
+
+  simulate-changes:
+    mode: command
+    directive: |
+      Run a discrete-event simulation comparing pick efficiency under current vs. proposed layout.
+    command:
+      program: bash
+      args: ["-c", "bash scripts/simulate-changes.sh"]
+      cwd_mode: project_root
+      timeout_secs: 300
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  measure-efficiency:
+    mode: agent
+    agent: efficiency-measurer
+    directive: |
+      Read simulation results from workspace/simulation/before/ and workspace/simulation/after/.
+      Also read workspace/move-plan.yaml for move cost inputs and
+      config/efficiency-thresholds.yaml for ROI calculation parameters.
+
+      Compute the full efficiency analysis described in your system prompt:
+      - Pick time statistics (mean, p50, p90, p99) for before and after
+      - Travel distance per order (before and after)
+      - Throughput (orders/hour, before and after)
+      - Full ROI calculation with payback period
+
+      For ROI, use these cost inputs from config/efficiency-thresholds.yaml:
+      labor_cost_per_hour, forklift_cost_per_hour, working_days_per_year.
+
+      Write workspace/efficiency-report.yaml. Show your calculation steps in the YAML
+      comments so the reconciler can verify the math. Be precise — do not round
+      intermediate values.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  efficiency-decision:
+    mode: agent
+    agent: reconciler
+    directive: |
+      You are making an EFFICIENCY DECISION. Read workspace/efficiency-report.yaml and
+      config/efficiency-thresholds.yaml. Apply the verdict thresholds from your system prompt.
+
+      Consider the full picture: if pick time reduction is 14.9% (just under the 15%
+      significant threshold) but ROI payback is 3 months, lean toward significant.
+      If pick time reduction is 16% but payback is 20 months, lean toward marginal.
+      Use judgment — the thresholds are guidelines, not hard cutoffs.
+
+      For a `negative` verdict, identify the specific cause: was it poor slotting choices,
+      unrealistic simulation parameters, or genuinely insufficient opportunity in this warehouse?
+
+      Decision contract — your response must contain a JSON block:
+      ```json
+      {
+        "verdict": "significant" | "marginal" | "negative",
+        "reasoning": "...",
+        "pick_time_reduction_pct": 0.0,
+        "roi_payback_months": 0.0,
+        "recommendation": "..."
+      }
+      ```
+    capabilities:
+      mutates_state: false
+      writes_files: false
+    decision_contract:
+      required_fields: [verdict, reasoning, pick_time_reduction_pct, roi_payback_months]
+
+  reconcile-counts:
+    mode: agent
+    agent: reconciler
+    directive: |
+      You are performing CYCLE COUNT RECONCILIATION before physical moves execute.
+      This establishes ground truth inventory to prevent moving items that have discrepancies.
+
+      Read:
+      - workspace/normalized/inventory-snapshot-normalized.csv (system of record counts)
+      - workspace/move-plan.yaml (which SKUs need to move and when)
+
+      For each SKU scheduled for a move:
+      1. Flag if the system quantity seems inconsistent with historical pick velocity
+         (e.g., system shows 500 units but daily picks are 50 — only 10 days of stock,
+         no recent replenishment recorded)
+      2. Flag SKUs with a history of location errors (same SKU found in multiple locations)
+      3. Identify potential shrinkage: SKUs with unexplained quantity drops in recent weeks
+      4. Classify each move as: cleared (no issues), hold-pending-count (needs physical
+         count before move), or hold-pending-investigation (shrinkage suspect)
+
+      Write workspace/reconciliation/variance-report.yaml with all findings.
+      Write workspace/reconciliation/move-clearance.yaml listing which moves are cleared
+      and which are on hold.
+
+      Be rigorous — an inaccurate inventory move makes the system worse, not better.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  generate-dashboard:
+    mode: command
+    directive: |
+      Compile all pipeline outputs into operational dashboards.
+    command:
+      program: bash
+      args: ["-c", "bash scripts/generate-dashboard.sh"]
+      cwd_mode: project_root
+      timeout_secs: 120
+    capabilities:
+      mutates_state: true
+      writes_files: true

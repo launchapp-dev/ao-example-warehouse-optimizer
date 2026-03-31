@@ -1,0 +1,58 @@
+# Slotting Rules and Constraints
+# These rules must be respected by the slotting-optimizer and validated by the reconciler.
+
+capacity_limits:
+  max_zone_utilization_pct: 95   # Never exceed 95% of a zone's slot count
+  golden_zone_buffer_pct: 20     # Keep 20% of golden zone unassigned
+  monthly_move_budget: 150       # Maximum total moves per monthly cycle
+
+weight_limits:
+  rack_level_1_max_kg: 500       # Floor level — pallets OK
+  rack_level_2_max_kg: 50        # Waist height — standard pick items
+  rack_level_3_max_kg: 20        # Eye height — light items only
+  rack_level_4_max_kg: 10        # Top shelf — very light items only
+  heavy_item_threshold_kg: 20    # Items over this weight flagged as ergonomic concern
+  heavy_item_required_levels: [1, 2]  # Heavy items must go on floor or waist levels
+
+temperature_compatibility:
+  ambient_skus:
+    allowed_zones: [G, A, B, C, D, E]
+    forbidden_zones: [F, H]
+  cold_skus:
+    allowed_zones: [F]
+    forbidden_zones: [G, A, B, C, D, E, H]
+  frozen_skus:
+    allowed_zones: []              # No freezer zone in this facility — reject if present
+    forbidden_zones: [G, A, B, C, D, E, F, H]
+  hazmat_skus:
+    allowed_zones: [H]
+    forbidden_zones: [G, A, B, C, D, E, F]
+    separation_distance_meters: 5  # Minimum distance from non-hazmat items
+
+fragile_items:
+  placement_rule: "Fragile items must not be placed adjacent to heavy items (>20kg) on the same aisle."
+  preferred_levels: [2, 3]        # Waist and eye height to avoid floor vibration
+  fragile_weight_max_kg: 5        # Items over 5kg should not be considered fragile by default
+
+velocity_placement_rules:
+  tier_A:
+    required_zones: [G, A]        # A-tier must be in golden or near-pack zones
+    forbidden_zones: [D, E, H]
+    required_levels: [2, 3]       # Must be ergonomically accessible
+  tier_B:
+    preferred_zones: [A, B, C]
+    forbidden_zones: [H]
+  tier_C:
+    preferred_zones: [B, C, D]
+  tier_D:
+    preferred_zones: [D, E]       # Low-velocity items go to far zones
+
+affinity_rules:
+  co_location_target: same_aisle  # High-affinity pairs (score > 0.3) should be in same aisle
+  strong_affinity_threshold: 0.5  # Above this, try for adjacent slots if possible
+  weak_affinity_threshold: 0.3    # Above this, same aisle is sufficient
+
+stockout_protection:
+  min_days_stock_before_move: 3   # Don't move an SKU with less than 3 days of stock on hand
+  a_tier_min_days: 5              # A-tier items require 5 days stock before move
+  b_tier_min_days: 3

@@ -1,0 +1,38 @@
+# Efficiency Thresholds and ROI Parameters
+# Used by efficiency-measurer and reconciler (efficiency-decision phase).
+
+verdict_thresholds:
+  significant:
+    min_pick_time_reduction_pct: 15.0
+    max_roi_payback_months: 6
+    description: "Strong improvement. Proceed with full move execution."
+
+  marginal:
+    min_pick_time_reduction_pct: 5.0
+    max_roi_payback_months: 18
+    description: "Modest improvement. Proceed with phased rollout — start with immediate-priority moves only."
+
+  negative:
+    description: "Insufficient improvement. Return to slotting-optimizer for redesign."
+    # Anything below marginal thresholds is negative
+
+# Cost parameters for ROI calculation
+roi_parameters:
+  labor_cost_per_hour: 22.50         # USD — picker and forklift operator combined average
+  forklift_cost_per_hour: 35.00      # USD — including operator, fuel, maintenance amortization
+  label_cost_per_move: 0.25          # USD — new location label + print cost
+  working_days_per_year: 250         # Used to annualize daily labor savings
+
+# Simulation parameters
+simulation:
+  order_sample_size: 1000            # Number of orders to simulate (from recent history)
+  simulation_runs: 5                 # Number of Monte Carlo runs to average
+  pick_speed_items_per_hour: 120     # Average picker items per hour baseline
+  forklift_speed_meters_per_min: 60  # Loaded forklift travel speed
+
+# KPI targets (for dashboard reporting — not verdict logic)
+kpi_targets:
+  pick_time_per_item_seconds: 30     # Target: 30 seconds per pick
+  travel_distance_per_order_meters: 100   # Target: <100m travel per order
+  orders_per_hour: 50                # Target throughput
+  inventory_accuracy_pct: 99.5       # Cycle count target

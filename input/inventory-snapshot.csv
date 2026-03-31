@@ -1,0 +1,41 @@
+sku,description,zone,aisle,slot,rack_level,quantity_on_hand,weight_kg,storage_type,is_fragile,is_hazmat
+SKU-001,Premium Widget A,D,04,02,3,240,1.2,ambient,false,false
+SKU-002,Standard Widget B,D,04,06,3,180,0.8,ambient,false,false
+SKU-003,Component Pack C,A,01,04,2,95,2.5,ambient,false,false
+SKU-004,Base Unit D,A,02,07,1,130,14.0,ambient,false,false
+SKU-005,Accessory Kit E,B,01,03,2,210,0.4,ambient,true,false
+SKU-006,Connector Set F,B,01,08,3,88,0.3,ambient,true,false
+SKU-007,Module G,C,03,06,2,155,3.8,ambient,false,false
+SKU-008,Panel H,C,03,10,3,72,5.2,ambient,false,false
+SKU-009,Cable Bundle I,C,04,09,2,190,1.6,ambient,false,false
+SKU-010,Mounting Bracket J,B,04,05,1,64,8.0,ambient,false,false
+SKU-011,Switch Assembly K,C,05,02,2,115,2.1,ambient,false,false
+SKU-012,Power Supply L,D,01,03,3,58,4.5,ambient,false,false
+SKU-013,Fan Unit M,D,01,07,4,43,1.8,ambient,false,false
+SKU-014,Thermal Pad N,B,03,09,3,260,0.2,ambient,false,false
+SKU-015,Display Unit O,D,05,08,2,87,3.3,ambient,true,false
+SKU-016,Keyboard P,D,05,12,3,142,1.1,ambient,false,false
+SKU-017,Mouse Q,D,06,04,2,198,0.6,ambient,false,false
+SKU-018,Stand Assembly R,D,06,12,4,52,9.5,ambient,false,false
+SKU-019,Speaker Set S,D,07,03,3,76,2.2,ambient,true,false
+SKU-020,Headphones T,D,07,07,2,113,0.9,ambient,true,false
+SKU-021,Webcam U,D,08,01,3,84,0.4,ambient,true,false
+SKU-022,USB Hub V,D,07,11,3,167,0.5,ambient,false,false
+SKU-023,External Drive W,D,08,05,3,95,0.8,ambient,false,false
+SKU-024,Memory Card X,D,08,09,4,312,0.05,ambient,false,false
+SKU-025,Screen Protector Y,D,09,02,4,445,0.05,ambient,true,false
+SKU-026,Case Cover Z,D,09,06,3,278,0.15,ambient,false,false
+SKU-027,Stylus Pen AA,D,09,10,4,189,0.08,ambient,false,false
+SKU-028,Charging Dock BB,D,10,01,3,93,1.4,ambient,false,false
+SKU-029,Wireless Charger CC,D,10,05,2,146,0.7,ambient,false,false
+SKU-030,Battery Pack DD,D,10,09,3,201,0.9,ambient,false,false
+SKU-031,Heavy Base EE,E,01,04,1,18,28.0,ambient,false,false
+SKU-032,Mid-Range Item FF,B,02,14,3,135,1.5,ambient,false,false
+SKU-033,Seasonal Item GG,D,11,02,4,67,0.3,ambient,false,false
+SKU-034,Slow Mover HH,D,11,06,4,88,0.6,ambient,false,false
+SKU-035,Cold Product II,F,01,03,2,45,0.8,cold,false,false
+SKU-036,Cold Product JJ,F,01,07,2,62,1.2,cold,false,false
+SKU-037,Cold Product KK,F,02,02,3,38,0.5,cold,true,false
+SKU-038,Hazmat Item LL,H,01,04,2,24,3.5,hazmat,false,true
+SKU-039,Hazmat Item MM,H,01,08,1,16,5.0,hazmat,false,true
+SKU-040,Heavy Component NN,E,02,06,1,22,35.0,ambient,false,false

@@ -1,0 +1,10 @@
+schedules:
+  - id: weekly-pattern-analysis
+    cron: "0 6 * * 1"
+    workflow_ref: weekly-analysis
+    enabled: true
+
+  - id: monthly-optimization
+    cron: "0 2 1 * *"
+    workflow_ref: full-optimization
+    enabled: true
